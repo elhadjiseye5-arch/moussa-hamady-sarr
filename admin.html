@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Espace équipe — Campagne Moussa Hamady Sarr</title>
+<style>
+:root{--green:#137a3b;--navy:#14306b;--gold:#e8b52a;--bg:#f4f6fa;--muted:#5b6478}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:#14213d;line-height:1.5}
+header{background:var(--navy);color:#fff;padding:18px 4vw;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:4px solid var(--gold)}
+header h1{font-size:1.15rem;letter-spacing:.02em}
+header button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:99px;padding:6px 14px;cursor:pointer}
+main{padding:28px 4vw;max-width:1300px;margin:auto}
+.login{max-width:380px;margin:10vh auto;background:#fff;padding:32px;border-radius:18px;box-shadow:0 10px 30px -12px rgba(20,48,107,.3)}
+.login h2{color:var(--navy);margin-bottom:6px}
+.login p{color:var(--muted);font-size:.92rem;margin-bottom:18px}
+input,select{font:inherit;padding:10px 12px;border:2px solid #e1e6f0;border-radius:10px;width:100%}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:99px;padding:11px 20px;font:inherit;font-weight:600;cursor:pointer}
+.btn.gold{background:var(--gold);color:#0b1d45}
+.err{color:#b42323;font-size:.9rem;margin-top:10px;min-height:1.2em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:24px}
+.kpi{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 14px -8px rgba(20,48,107,.35)}
+.kpi b{display:block;font-size:2rem;color:var(--navy);line-height:1.1}
+.kpi span{color:var(--muted);font-size:.85rem}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.tabs button{border:0;background:#e3e8f2;color:var(--navy);padding:9px 16px;border-radius:99px;font:inherit;font-weight:600;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--navy);color:#fff}
+.tabs .sp{flex:1}
+.tabs input{max-width:240px}
+.panel{background:#fff;border-radius:16px;box-shadow:0 4px 14px -8px rgba(20,48,107,.35);overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef1f6;vertical-align:top}
+th{background:#f8f9fc;color:var(--muted);font-weight:600;position:sticky;top:0}
+td.msg{max-width:480px;white-space:pre-wrap}
+tr.done td{opacity:.5}
+td select{width:auto;padding:4px 8px}
+.bar{height:10px;background:var(--bg);border-radius:99px;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--gold))}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Espace équipe · Campagne Moussa Hamady Sarr</h1>
+  <button id="logout" hidden>Se déconnecter</button>
+</header>
+<main id="app">
+  <form class="login" id="login">
+    <h2>Accès réservé</h2>
+    <p>Entrez le code d’accès de l’équipe (la variable <code>ADMIN_TOKEN</code> définie sur Vercel).</p>
+    <input type="password" id="token" autocomplete="current-password" placeholder="Code d’accès" required>
+    <p class="err" id="loginErr"></p>
+    <button class="btn" type="submit" style="width:100%">Entrer</button>
+  </form>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const date = d => new Date(d).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
+let token = sessionStorage.getItem("walalde-admin") || "", data = null, tab = "benevoles", filter = "";
+
+async function call(method = "GET", body){
+  const r = await fetch("/api/admin", {method, headers:{"Authorization":"Bearer " + token, ...(body ? {"Content-Type":"application/json"} : {})}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || "Erreur " + r.status); e.status = r.status; throw e; }
+  return j;
+}
+async function load(){
+  try { data = await call(); sessionStorage.setItem("walalde-admin", token); render(); }
+  catch (e) { if (e.status === 401) { sessionStorage.removeItem("walalde-admin"); token = ""; } showLogin(e.message); }
+}
+function showLogin(msg){
+  $("#logout").hidden = true;
+  $("#app").innerHTML = $("#app").querySelector("#login") ? $("#app").innerHTML : `<form class="login" id="login"><h2>Accès réservé</h2><p>Entrez le code d’accès de l’équipe.</p><input type="password" id="token" placeholder="Code d’accès" required><p class="err" id="loginErr"></p><button class="btn" type="submit" style="width:100%">Entrer</button></form>`;
+  $("#loginErr").textContent = msg || "";
+  $("#login").onsubmit = e => { e.preventDefault(); token = $("#token").value.trim(); load(); };
+}
+function rows(){
+  const q = filter.toLowerCase(), match = o => !q || Object.values(o).join(" ").toLowerCase().includes(q);
+  return (tab === "benevoles" ? data.benevoles : tab === "idees" ? data.idees : data.resultats).filter(match);
+}
+function render(){
+  $("#logout").hidden = false;
+  const nb = data.benevoles.length, nouveaux = data.benevoles.filter(b => b.statut === "nouveau").length;
+  const ni = data.idees.length, aTraiter = data.idees.filter(i => !i.traitee).length;
+  const villages = new Set(data.benevoles.map(b => b.village.toLowerCase())).size;
+  $("#app").innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><b>${nb}</b><span>bénévoles (${nouveaux} à contacter)</span></div>
+      <div class="kpi"><b>${villages}</b><span>villages représentés</span></div>
+      <div class="kpi"><b>${ni}</b><span>idées (${aTraiter} à traiter)</span></div>
+      <div class="kpi"><b>${data.votes}</b><span>votes « top 3 »</span></div>
+    </div>
+    <div class="tabs" role="tablist">
+      ${[["benevoles","Bénévoles"],["idees","Idées"],["resultats","Résultats du vote"]].map(([k,l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("")}
+      <span class="sp"></span>
+      <input id="search" placeholder="Rechercher…" value="${esc(filter)}">
+      <button class="btn gold" id="csv">Exporter en CSV</button>
+      <button class="btn" id="refresh">Actualiser</button>
+    </div>
+    <div class="panel">${table()}</div>`;
+  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+  $("#search").oninput = e => { filter = e.target.value; $(".panel").innerHTML = table(); bindRows(); };
+  $("#csv").onclick = csv; $("#refresh").onclick = load;
+  bindRows();
+}
+function table(){
+  const r = rows();
+  if (!r.length) return `<p class="empty">Aucune donnée pour le moment.</p>`;
+  if (tab === "benevoles") return `<table><tr><th>Date</th><th>Nom</th><th>Téléphone</th><th>Village</th><th>Peut aider</th><th>Statut</th></tr>${r.map(b => `
+    <tr><td>${date(b.cree_le)}</td><td>${esc(b.nom)}</td><td><a href="https://wa.me/${esc(b.telephone.replace(/\D/g,""))}" target="_blank" rel="noopener">${esc(b.telephone)}</a></td><td>${esc(b.village)}</td><td>${esc((b.aides||[]).join(", "))}</td>
+    <td><select data-id="${b.id}" data-k="statut">${["nouveau","contacte","actif","inactif"].map(s => `<option value="${s}" ${s===b.statut?"selected":""}>${s === "contacte" ? "contacté" : s}</option>`).join("")}</select></td></tr>`).join("")}</table>`;
+  if (tab === "idees") return `<table><tr><th>Date</th><th>Thème</th><th>Message</th><th>Nom</th><th>Traitée</th></tr>${r.map(i => `
+    <tr class="${i.traitee?"done":""}"><td>${date(i.cree_le)}</td><td>${esc(i.theme)}</td><td class="msg">${esc(i.message)}</td><td>${esc(i.nom || "—")}</td>
+    <td><input type="checkbox" style="width:auto" data-id="${i.id}" data-k="traitee" ${i.traitee?"checked":""}></td></tr>`).join("")}</table>`;
+  const max = Math.max(1, ...data.resultats.map(x => x.points));
+  return `<table><tr><th>Priorité</th><th>Points</th><th></th><th>Citée</th><th>1<sup>er</sup> choix</th></tr>${r.map(x => `
+    <tr><td>${String(x.id).padStart(2,"0")} · ${esc(x.titre)}</td><td>${x.points}</td><td><div class="bar"><i style="width:${x.points/max*100}%"></i></div></td><td>${x.citations}</td><td>${x.premier_choix}</td></tr>`).join("")}</table>`;
+}
+function bindRows(){
+  document.querySelectorAll("[data-k]").forEach(el => el.onchange = async () => {
+    const id = +el.dataset.id, body = el.dataset.k === "statut" ? {table:"benevoles", id, statut:el.value} : {table:"idees", id, traitee:el.checked};
+    try {
+      await call("PATCH", body);
+      const list = body.table === "benevoles" ? data.benevoles : data.idees, item = list.find(x => x.id == id);
+      Object.assign(item, body.table === "benevoles" ? {statut:body.statut} : {traitee:body.traitee}); render();
+    } catch (e) { alert(e.message); load(); }
+  });
+}
+function csv(){
+  const r = rows(); if (!r.length) return;
+  const cols = Object.keys(r[0]);
+  const cell = v => { const s = Array.isArray(v) ? v.join(", ") : String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const text = "\ufeff" + [cols.join(";"), ...r.map(o => cols.map(c => cell(o[c])).join(";"))].join("\n");
+  const a = Object.assign(document.createElement("a"), {href:URL.createObjectURL(new Blob([text], {type:"text/csv;charset=utf-8"})), download:`walalde-${tab}-${new Date().toISOString().slice(0,10)}.csv`});
+  a.click(); URL.revokeObjectURL(a.href);
+}
+$("#logout").onclick = () => { sessionStorage.removeItem("walalde-admin"); token = ""; data = null; $("#app").innerHTML = ""; showLogin(); };
+token ? load() : showLogin();
+</script>
+</body>
+</html>
